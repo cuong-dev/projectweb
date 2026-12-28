@@ -1,0 +1,10 @@
+{
+  "name": "app",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node build.js",
+    "preview": "npm run build && node preview.js"
+  },
+  "license": "ISC",
+  "type": "commonjs"
+}
