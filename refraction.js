@@ -1,15 +1,13 @@
 (() => {
   const ambient = document.querySelector('.ambient-sun')
-  const toggle = document.querySelector('.ambient-toggle')
   const canvas = ambient?.querySelector('canvas')
-  if (!ambient || !toggle || !canvas) return
+  if (!ambient || !canvas) return
 
   const ink = canvas.getContext('2d')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const desktopPointer = matchMedia('(any-hover: hover) and (any-pointer: fine)')
-  const label = toggle.querySelector('span')
+  const compact = matchMedia('(max-width: 1024px), (pointer: coarse)')
   const palette = ['#327f9e', '#7660a3', '#548877', '#7c91a3']
-  const storageKey = 'hoc-duong-background-paused'
   const pointer = { x: 0, y: 0, active: false }
   let particles = []
   let width = 1
@@ -17,13 +15,6 @@
   let frame = 0
   let previous = 0
   let elapsed = 0
-  let paused = false
-
-  try {
-    paused = localStorage.getItem(storageKey) === 'true'
-  } catch {
-    // The control also works without browser storage.
-  }
 
   function makeParticle(index) {
     return {
@@ -74,32 +65,31 @@
   function resize() {
     if (!ink) return
     const bounds = ambient.getBoundingClientRect()
-    const ratio = Math.min(devicePixelRatio || 1, 1.5)
+    // Thanh địa chỉ trên điện thoại ẩn hiện khi cuộn chỉ đổi chiều cao, không cần vẽ lại.
+    if (compact.matches && canvas.width > 1 && bounds.width === width && Math.abs(bounds.height - height) < 140) return
+    const ratio = Math.min(devicePixelRatio || 1, compact.matches ? 1 : 1.5)
     width = Math.max(1, bounds.width)
     height = Math.max(1, bounds.height)
     canvas.width = Math.round(width * ratio)
     canvas.height = Math.round(height * ratio)
     ink.setTransform(ratio, 0, 0, ratio, 0, 0)
-    const count = Math.max(20, Math.min(48, Math.round(width / 28)))
+    const count = compact.matches ? Math.max(14, Math.min(24, Math.round(width / 34))) : Math.max(20, Math.min(48, Math.round(width / 28)))
     particles = Array.from({ length: count }, (_, index) => particles[index] ?? makeParticle(index))
-    paint(paused || reduced.matches)
+    paint(reduced.matches)
   }
 
   function tick(time) {
     frame = requestAnimationFrame(tick)
-    if (time - previous < 30) return
+    if (time - previous < (compact.matches ? 48 : 30)) return
     if (previous) elapsed += Math.min(time - previous, 50)
     previous = time
     paint()
   }
 
   function sync() {
-    const still = paused || reduced.matches || document.hidden
+    const still = reduced.matches || document.hidden
     ambient.classList.toggle('ambient-ready', !reduced.matches)
     ambient.classList.toggle('ambient-paused', still)
-    toggle.hidden = reduced.matches
-    toggle.classList.toggle('is-paused', paused)
-    label.textContent = paused ? 'Bật nền động' : 'Tạm dừng nền động'
     if (still) {
       cancelAnimationFrame(frame)
       frame = 0
@@ -112,7 +102,7 @@
   }
 
   document.addEventListener('pointermove', event => {
-    if (!desktopPointer.matches || event.pointerType !== 'mouse' || paused || reduced.matches || document.hidden) return
+    if (!desktopPointer.matches || event.pointerType !== 'mouse' || reduced.matches || document.hidden) return
     pointer.x = event.clientX
     pointer.y = event.clientY
     pointer.active = true
@@ -124,15 +114,6 @@
   window.addEventListener('resize', resize, { passive: true })
   document.addEventListener('visibilitychange', sync)
   reduced.addEventListener('change', sync)
-  toggle.addEventListener('click', () => {
-    paused = !paused
-    try {
-      localStorage.setItem(storageKey, String(paused))
-    } catch {
-      // The preference still applies on this page.
-    }
-    sync()
-  })
 
   resize()
   sync()

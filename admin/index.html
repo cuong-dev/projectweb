@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Đăng nhập | Cohoahocmai.com</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="admin.js" defer></script>
+</head>
+<body>
+  <header class="admin-bar"><div class="wrap admin-bar-inner">
+    <a href="../" class="admin-brand"><span class="admin-brand-mark" aria-hidden="true">KH</span> Cohoahocmai.com</a>
+    <div class="admin-bar-actions"><span id="admin-account" hidden></span><a href="../tin-tuc/">Xem Điểm tin</a><button type="button" id="logout" class="ghost" hidden>Đăng xuất</button></div>
+  </div></header>
+  <main class="wrap admin-main">
+    <div id="auth-loading" class="auth-loading" role="status">Đang kiểm tra phiên đăng nhập…</div>
+    <p id="admin-message" role="status" aria-live="polite"></p>
+    <button id="auth-retry" class="ghost" type="button" hidden>Thử lại</button>
+    <section class="auth-shell" id="login-panel" hidden aria-labelledby="auth-title">
+      <div class="auth-visual" aria-hidden="true">
+        <img src="../admissions-study-desk.svg" alt="" width="900" height="420">
+      </div>
+      <div class="auth-content">
+        <div class="auth-heading">
+          <span class="auth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/></svg></span>
+          <h1 id="auth-title">Đăng nhập</h1>
+          <p id="auth-description">Dùng tài khoản quản trị để vào khu vực quản lý bài viết.</p>
+        </div>
+        <form id="login-form" novalidate>
+          <div class="auth-field">
+            <label for="auth-email" id="auth-identity-label">Email</label>
+            <input id="auth-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="ten@vidu.vn" required aria-describedby="email-error">
+            <p id="email-error" class="auth-error"></p>
+          </div>
+          <div class="auth-field">
+            <label for="auth-password">Mật khẩu</label>
+            <div class="password-field">
+              <input id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="password-hint password-error">
+              <button id="toggle-password" class="password-toggle" type="button" aria-controls="auth-password">Hiện mật khẩu</button>
+            </div>
+            <p id="password-hint" class="auth-hint" hidden>Dùng ít nhất 12 ký tự.</p>
+            <p id="password-error" class="auth-error"></p>
+          </div>
+          <div id="confirm-field" class="auth-field" hidden>
+            <label for="auth-confirm">Nhập lại mật khẩu</label>
+            <input id="auth-confirm" name="confirmPassword" type="password" autocomplete="new-password" maxlength="256" aria-describedby="confirm-error" disabled>
+            <p id="confirm-error" class="auth-error"></p>
+          </div>
+          <div id="setup-field" class="auth-field" hidden>
+            <label for="auth-code">Mã thiết lập</label>
+            <input id="auth-code" name="setupCode" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64" aria-describedby="setup-help setup-error" disabled>
+            <p id="setup-help" class="auth-hint">Chạy <code>npm run admin:setup</code> trong terminal dự án để lấy mã dùng một lần.</p>
+            <p id="setup-error" class="auth-error"></p>
+          </div>
+          <p id="login-message" class="auth-message" role="status" aria-live="polite"></p>
+          <button class="btn auth-submit" type="submit"><span id="login-button-label">Đăng nhập</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </form>
+      </div>
+    </section>
+    <div id="dashboard" aria-labelledby="admin-title" hidden>
+      <div class="admin-workspace-head">
+        <h1 id="admin-title" tabindex="-1">Quản lý bài viết</h1>
+        <div class="admin-sections" role="group" aria-label="Chọn mục quản lý">
+          <button type="button" class="ghost" data-admin-section="posts" aria-pressed="true">Điểm tin</button>
+          <button type="button" class="ghost" data-admin-section="schools" aria-pressed="false">Đề án tuyển sinh</button>
+          <button type="button" class="ghost" data-admin-section="schedule" aria-pressed="false">Lịch xét tuyển</button>
+          <button type="button" class="ghost" data-admin-section="leads" aria-pressed="false">Yêu cầu tư vấn</button>
+        </div>
+      </div>
+      <section class="admin-panel" id="leads-panel" aria-labelledby="leads-title" hidden>
+        <div class="admin-panel-head"><h2 id="leads-title">Phụ huynh cần liên hệ</h2><button id="reload-leads" class="ghost" type="button">Tải lại</button></div>
+        <p id="leads-message" role="status" aria-live="polite"></p>
+        <ul id="leads-list" class="leads-list"></ul>
+      </section>
+      <div class="admin-layout" id="posts-panel">
+      <section class="admin-panel admin-index" aria-labelledby="posts-title">
+        <div class="admin-panel-head"><h2 id="posts-title">Bài viết</h2><button id="new-post" class="ghost" type="button">Tạo bài</button></div>
+        <label>Lọc theo trạng thái
+          <select id="post-filter"><option value="">Tất cả</option><option value="draft">Bản nháp</option><option value="published">Đã xuất bản</option><option value="archived">Đã lưu trữ</option></select>
+        </label>
+        <ul id="post-list" class="admin-list"></ul>
+      </section>
+      <section class="admin-panel" aria-labelledby="editor-title">
+        <h2 id="editor-title">Soạn bài mới</h2>
+        <form id="post-form">
+          <label>Tiêu đề <input name="title" maxlength="160" required></label>
+          <div class="admin-pair">
+            <label>Chuyên mục <select name="category"><option value="dai-hoc">Đại học</option><option value="lop-10">Vào lớp 10</option></select></label>
+            <label>Hiển thị bài <select name="status"><option value="draft">Bản nháp</option><option value="published">Đã xuất bản</option><option value="archived">Đã lưu trữ</option></select></label>
+          </div>
+          <label>Tóm tắt <textarea name="summary" rows="2" maxlength="320"></textarea></label>
+          <label>Nội dung <textarea name="body" rows="8" maxlength="15000" placeholder="Viết nội dung bài. Xuống dòng để chia đoạn."></textarea></label>
+          <details class="editor-details">
+            <summary>Ai cần chú ý và cần làm gì?</summary>
+            <div class="editor-detail-fields">
+              <label>Ai bị ảnh hưởng? <input name="audience" maxlength="240"></label>
+              <label>Việc nên làm <textarea name="nextStep" rows="2" maxlength="500"></textarea></label>
+              <label>Hạn cần thực hiện <input name="deadline" type="date"></label>
+            </div>
+          </details>
+          <details class="editor-details">
+            <summary>Nguồn và xác minh <span class="editor-source-status" id="post-source-status"></span></summary>
+            <div class="editor-detail-fields">
+            <div class="admin-pair">
+              <label>Trạng thái nguồn <select name="sourceStatus"><option value="unverified">Chưa xác minh</option><option value="draft">Dự kiến</option><option value="official">Chính thức</option><option value="unpublished">Chưa công bố</option></select></label>
+              <label>Tên văn bản nguồn <input name="sourceTitle" maxlength="200"></label>
+            </div>
+            <label>Liên kết nguồn <input name="sourceUrl" type="url" placeholder="https://" maxlength="2000"></label>
+            </div>
+          </details>
+          <div class="admin-editor-actions"><button class="btn" type="submit">Lưu bản nháp</button><a id="published-link" hidden>Xem bài đã đăng</a></div>
+          <p id="editor-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+      </div>
+      <div class="admin-layout" id="admissions-panel" hidden>
+        <section class="admin-panel admin-index" aria-labelledby="admissions-list-title">
+          <div class="admin-panel-head">
+            <h2 id="admissions-list-title">Danh sách</h2>
+            <button id="add-admission" class="ghost" type="button">Thêm mục</button>
+          </div>
+          <label for="admission-filter" class="visually-hidden">Tìm trong danh sách</label>
+          <input id="admission-filter" type="search" placeholder="Tìm tên hoặc mã trường">
+          <div class="admin-list-meta">
+            <output id="admission-results" aria-live="polite"></output>
+            <label class="admin-check"><input type="checkbox" id="admission-draft-filter"> Chỉ bản nháp</label>
+          </div>
+          <ul id="admissions-list" class="admin-list admissions-list"></ul>
+          <a id="admission-public-link" href="../de-an/" target="_blank" rel="noopener">Xem trang công khai</a>
+        </section>
+        <section class="admin-panel" aria-labelledby="admission-title">
+          <h2 id="admission-title">Chỉnh nội dung</h2>
+          <p id="admission-state" class="admission-state"></p>
+          <form id="admission-form" hidden>
+            <label>Tên <input name="title" maxlength="160" required></label>
+            <div class="admin-pair" data-admission-fields="schools">
+              <label>Mã trường <input name="code" maxlength="12" required></label>
+              <label>Khu vực <select name="region"><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select></label>
+              <label>Phương thức đã công bố <input name="methods" maxlength="260"></label>
+              <label>Chỉ tiêu đã công bố <input name="quota" maxlength="120"></label>
+            </div>
+            <div data-admission-fields="schedule">
+              <label>Ngày hoặc khoảng thời gian <input name="date" maxlength="130" required></label>
+              <label>Mốc đánh dấu theo giờ Việt Nam <input name="milestoneAt" type="datetime-local" aria-describedby="milestone-help"></label>
+              <p class="auth-hint" id="milestone-help">Nhập ngày và giờ trong nguồn để website tự chọn mốc sắp tới.</p>
+            </div>
+            <details class="editor-details">
+              <summary>Ghi chú và hiển thị</summary>
+              <div class="editor-detail-fields">
+                <label>Ghi chú <textarea name="description" rows="3" maxlength="600"></textarea></label>
+                <div class="admin-pair">
+                  <label>Thứ tự hiển thị <input name="order" type="number" min="1" max="999" step="1" required></label>
+                  <div data-admission-fields="schedule">
+                    <label class="admin-check"><input type="checkbox" name="homepage" aria-describedby="homepage-limit"> Hiện trên Trang chủ</label>
+                    <p id="homepage-limit" class="auth-hint">Trang chủ lấy tối đa 3 mốc theo thứ tự hiển thị.</p>
+                  </div>
+                </div>
+              </div>
+            </details>
+            <details class="editor-details" id="admission-source">
+              <summary>Nguồn và xác minh <span class="editor-source-status" id="admission-source-status"></span></summary>
+              <div class="editor-detail-fields">
+              <div class="admin-pair">
+                <label>Trạng thái nguồn <select name="sourceStatus"><option value="unverified">Chưa xác minh</option><option value="draft">Dự kiến</option><option value="official">Chính thức</option><option value="unpublished">Chưa công bố</option></select></label>
+                <label>Ngày văn bản <input name="sourceDate" type="date"></label>
+              </div>
+              <label>Tên văn bản nguồn <input name="sourceTitle" maxlength="200"></label>
+              <label>Liên kết nguồn <input name="sourceUrl" type="url" placeholder="https://" maxlength="2000"></label>
+              </div>
+            </details>
+            <div class="admin-editor-actions">
+              <span class="admin-save-state" id="admission-save-state"></span>
+              <div class="admin-editor-buttons">
+                <button id="preview-admission" class="ghost" type="button">Xem trước</button>
+                <button class="ghost" name="action" value="draft" type="submit" aria-keyshortcuts="Control+s Meta+s">Lưu nháp</button>
+                <button class="btn" name="action" value="publish" type="submit">Xuất bản</button>
+              </div>
+            </div>
+          </form>
+          <p id="admission-message" role="status" aria-live="polite"></p>
+          <button id="retry-admissions" class="ghost" type="button" hidden>Tải lại danh sách</button>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="admission-preview" aria-labelledby="admission-preview-heading">
+    <form method="dialog"><button class="icon-close" aria-label="Đóng xem trước">✕</button></form>
+    <h2 id="admission-preview-heading">Xem trước nội dung</h2>
+    <article class="card">
+      <h3 data-preview="title"></h3>
+      <p data-preview="details"></p>
+      <p data-preview="description"></p>
+      <p class="publication-meta" data-preview="source"></p>
+    </article>
+  </dialog>
+</body>
+</html>
