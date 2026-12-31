@@ -407,3 +407,15 @@ if (cmsEnabled && (newsDirectory || newsOverview)) {
 }
 
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print())
+
+// Gói ôn trên trang chủ: chọn cấp học của con.
+const levelTabs = document.querySelector('[data-level-tabs]')
+if (levelTabs) {
+  const showLevel = level => {
+    levelTabs.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.level === level)))
+    document.querySelectorAll('[data-level-group]').forEach(group => { group.hidden = group.dataset.levelGroup !== level })
+  }
+  levelTabs.addEventListener('click', event => { if (event.target.dataset.level) showLevel(event.target.dataset.level) })
+  levelTabs.hidden = false
+  showLevel('thpt')
+}

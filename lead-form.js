@@ -56,16 +56,6 @@
     })
   }
 
-  const homeSearch = document.querySelector('[data-home-search]')
-  homeSearch?.addEventListener('submit', event => {
-    event.preventDefault()
-    const text = homeSearch.querySelector('input').value.trim()
-    document.querySelector('#search').click()
-    const field = document.querySelector('#site-search input')
-    field.value = text
-    field.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-
   const province = document.querySelector('[data-province-lookup]')
   province?.addEventListener('change', () => {
     const output = document.querySelector('[data-province-result]')

@@ -1,7 +1,8 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { publicationMeta, admissionDefaults, contentBlock, admissionSearchEntries } = require('./admissions')
-const { site, commission, packages, news, videoTopics, exams, consultPlans, admissionPlans, biography, communityGroups, provinces, downloads } = require('./content')
+const { site, packages, roadmap, news, mathQuiz, videoTopics, exams, consultPlans, admissionPlans, biography, communityGroups, provinces, downloads } = require('./content')
+const scoreSchools = require('./scores')
 
 const a = (href, text, cls = '', extra = '') => `<a href="${href}"${cls ? ` class="${cls}"` : ''}${extra}>${text}</a>`
 const out = (href, text, cls = '') => a(href, text, cls, ' target="_blank" rel="noopener"')
@@ -22,7 +23,7 @@ const menu = [
     ['Đại học', [['/tuyen-sinh', 'Tuyển sinh đại học'], ['/de-an', 'Đề án tuyển sinh 2027'], ['/lich-xet-tuyen', 'Lịch xét tuyển'], ['/ky-thi-rieng', 'Kỳ thi riêng, chứng chỉ']]],
     ['Tin và lớp 10', [['/tin-tuc', 'Điểm tin giáo dục'], ['/vao-10', 'Tuyển sinh vào lớp 10'], ['/truong-chuyen', 'Thi vào trường chuyên']]]
   ]],
-  ['Công cụ', [['', [['/nguyen-vong', 'Sắp xếp nguyện vọng'], ['/huong-nghiep', 'Bản đồ ngành nghề'], ['/vao-10/tra-cuu', 'Điểm chuẩn vào lớp 10']]]]],
+  ['Công cụ', [['', [['/nguyen-vong', 'Sắp xếp nguyện vọng'], ['/tinh-diem-tot-nghiep', 'Tính điểm tốt nghiệp'], ['/vao-10/thi-thu', 'Thi thử Toán vào 10'], ['/huong-nghiep', 'Bản đồ ngành nghề'], ['/vao-10/tra-cuu', 'Điểm chuẩn vào lớp 10']]]]],
   ['Điểm chuẩn', '/diem-chuan'],
   ['Tư vấn', [['', [['/tu-van', 'Hướng nghiệp 1-1'], ['/tu-van/tuyen-sinh', 'Tuyển sinh đại học'], ['/goi-on-tap', 'Gói ôn tập']]]]],
   ['Học bổng', '/hoc-bong'],
@@ -62,7 +63,7 @@ const header = `<header class="top-dock"><div class="wrap bar">${logo}<nav id="n
   </form>
   <div class="search-list-panel" hidden>
     <p id="search-status" role="status"></p>
-    <ul id="search-results" aria-label="Kết quả tìm kiếm"></ul>
+    <ul id="search-results" class="search-results" aria-label="Kết quả tìm kiếm"></ul>
   </div>
 </section>`
 const footer = `<footer class="site-footer">
@@ -70,7 +71,8 @@ const footer = `<footer class="site-footer">
     <div>${logo}<p>${site.tagline}</p><p>Zalo: ${zalo(site.phoneText, '')}<br>Email: ${a('mailto:' + site.email, site.email)}</p></div>
     ${[
       ['Tuyển sinh', [['/tuyen-sinh', 'Tuyển sinh đại học'], ['/de-an', 'Đề án 2027'], ['/lich-xet-tuyen', 'Lịch xét tuyển'], ['/vao-10', 'Vào lớp 10']]],
-      ['Đồng hành', [['/tu-van', 'Tư vấn 1-1'], ['/goi-on-tap', 'Gói ôn tập'], ['/cong-dong', 'Nhóm phụ huynh'], ['/tai-lieu', 'Tài liệu']]],
+      ['Công cụ', [['/nguyen-vong/#plan', 'Sắp xếp nguyện vọng'], ['/diem-chuan', 'Điểm chuẩn đại học'], ['/tinh-diem-tot-nghiep', 'Tính điểm tốt nghiệp'], ['/vao-10/thi-thu', 'Thi thử Toán vào 10'], ['/huong-nghiep', 'Bản đồ ngành nghề']]],
+      ['Đồng hành', [['/cong-dong/#lo-trinh', 'Lộ trình theo năm sinh'], ['/tu-van', 'Tư vấn 1-1'], ['/goi-on-tap', 'Gói ôn tập'], ['/cong-dong', 'Nhóm phụ huynh'], ['/tai-lieu', 'Tài liệu']]],
       ['Về chúng tôi', [['/gioi-thieu', 'Giới thiệu'], ['/hop-tac', 'Hợp tác'], ['/lien-he', 'Liên hệ'], ['/bao-mat', 'Chính sách bảo mật']]]
     ].map(([heading, links]) => `<div><b>${heading}</b>${links.map(([href, text]) => a(href, text)).join('')}</div>`).join('')}
   </div>
@@ -101,18 +103,16 @@ const intro = (trail, title, description, actions = '') => `<section class="page
   <h1>${title}</h1><p>${description}</p>${actions ? `<div class="actions">${actions}</div>` : ''}
 </section>`
 
-const packageCard = item => card(item.name, `<small>${item.audience}</small><p>${item.short}</p>`, a('/goi-on-tap/' + item.slug, 'Xem chi tiết', 'row') + ask('Chọn gói ôn', 'Hỏi', 'row', item.name))
+const cover = ([big, caption], tone) => `<div class="cover" data-tone="${tone}"><strong>${big}</strong><span>${caption}</span></div>`
+const packageTones = { 'Ôn thi đại học': 'orange', 'Học tốt trên lớp': 'green', 'Tiếng Anh': 'blue', 'Tiếng Trung': 'rose', 'Lập trình': 'plum' }
+const packageCard = item => `<article class="card info-card package-card">${cover(item.cover, packageTones[item.group] || 'teal')}
+  <div class="package-body"><small>${item.audience}</small><h3>${item.name}</h3><p>${item.solution}</p>
+  <ul class="chips">${item.steps.slice(0, 3).map(step => `<li>${step}</li>`).join('')}</ul>
+  <div class="card-foot">${a('/goi-on-tap/' + item.slug, 'Xem chi tiết', 'btn')}${ask('Chọn gói ôn', 'Hỏi thêm', 'ghost', item.name)}</div></div></article>`
+const newsTones = { 'Đại học': 'teal', 'Công an': 'blue', 'Quân đội': 'green', 'Thi tốt nghiệp': 'orange', 'Vào lớp 10': 'plum', 'Lớp 1, lớp 6': 'rose' }
 const newsCard = (item, index, overview) => {
-  const content = `<div class="news-meta"><span>${item.label}</span>${item.source.date ? `<time datetime="${item.source.date}">${item.source.date.split('-').reverse().join('/')}</time>` : ''}</div><h3>${item.title}</h3><p>${item.summary}</p>`
-  return overview
-    ? `<a class="news-story" data-news-category="${item.category}" href="/tin-tuc/#tin-${index + 1}">${content}<span class="story-link">Đọc điểm tin</span></a>`
-    : `<article class="news-story" id="tin-${index + 1}" data-news-category="${item.category}">${content}
-      <details class="news-detail"><summary>Đọc và xem việc cần làm</summary>
-        <h4>Tin này nói gì?</h4><ul>${item.points.map(point => `<li>${point}</li>`).join('')}</ul>
-        <h4>Ai bị ảnh hưởng?</h4><p>${item.who}</p>
-        <h4>Bố mẹ cần làm gì?</h4><p>${item.todo}</p>
-        ${ask('Khác', 'Hỏi thêm', 'row', item.title)}
-      </details>${publicationMeta(item.source)}<small class="updated">Cập nhật: ${site.checkedAt}</small></article>`
+  const content = `${cover(item.cover, newsTones[item.label] || 'teal')}<div class="news-body"><div class="news-meta"><span>${item.label}</span>${item.source.date ? `<time datetime="${item.source.date}">${item.source.date.split('-').reverse().join('/')}</time>` : ''}</div><h3>${item.title}</h3><p>${item.summary}</p></div>`
+  return `<a class="news-story"${overview ? '' : ` id="tin-${index + 1}"`} data-news-category="${item.category}" href="/tin-tuc/${item.slug}">${content}</a>`
 }
 const videoCard = ([question, points, href, action, video]) => card(question,
   `${video ? `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${video}" title="${question}" loading="lazy" allowfullscreen></iframe></div>` : ''}<ul>${points.map(point => `<li>${point}</li>`).join('')}</ul>`, a(href, action, 'row'), 'video-card')
@@ -121,70 +121,10 @@ const petals = Array.from({ length: 7 }, () => '<i></i>').join('')
 const heroArt = fs.readFileSync(path.join(__dirname, 'admissions-study-desk.svg'), 'utf8').replace(/^\uFEFF/, '')
   .replace('<svg ', '<svg role="img" aria-label="Sổ tay, bút chì và máy bay giấy trên bàn học" preserveAspectRatio="xMidYMid slice" ')
 
-const home = `
-  <div class="ambient-sun" aria-hidden="true"><span class="ambient-wash"></span><span class="ambient-reflections"></span><span class="ambient-rays"></span><canvas class="ambient-particles"></canvas></div>
-  <section class="hero hero-teacher wrap" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="hero-topics">Tư vấn · Tuyển sinh · Ôn thi</p>
-      <h1 id="hero-title">Chọn <span class="hero-nowrap"><span class="hero-highlight">đúng ngành</span>,</span> ôn đúng hướng cho mùa thi 2027</h1>
-      <p>Thông tin từ nguồn chính thức và lộ trình ôn phù hợp với sức học của con.</p>
-      <div class="hero-actions">${ask('Chọn ngành', 'Nhận tư vấn lộ trình')} ${a('/goi-on-tap', 'Xem gói ôn', 'ghost')}</div>
-    </div>
-    <div class="guide-photo">
-      <span class="guide-sun" aria-hidden="true"></span>
-      <div class="guide-frame"><img src="/nguoi-huong-dan.webp" alt="Cô ${site.teacher} mặc áo dài hồng, tay cầm cành hoa" width="581" height="768" fetchpriority="high"></div>
-      <span class="guide-petals" aria-hidden="true">${petals}</span>
-    </div>
-  </section>
-
-  <section class="wrap home-search" aria-labelledby="home-search-title">
-    <h2 id="home-search-title">Con đang quan tâm trường hay ngành nào?</h2>
-    <form data-home-search role="search"><input type="search" aria-label="Tên trường hoặc ngành" placeholder="Gõ tên trường hoặc ngành…" maxlength="100"><button class="btn" type="submit">Tìm</button></form>
-    <p>${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(region => a('/de-an/?vung=' + encodeURIComponent(region) + '#school-search', region)).join('')}</p>
-  </section>
-
-  <section class="band needs-band"><h2>Bố mẹ cần gì hôm nay?</h2><div class="quick-access">
-    ${[
-      ['/lich-xet-tuyen', 'Xem lịch và đề án 2027', 'Mốc thời gian và cách xét của từng trường', 'calendar'],
-      ['/goi-on-tap', 'Chọn gói ôn theo lớp của con', 'Từ tiểu học đến lớp 12', 'book'],
-      ['/lien-he/#dang-ky', 'Hỏi riêng về ngành, nguyện vọng', 'Mình trả lời trong 1 ngày', 'notes']
-    ].map(([href, title, text, kind]) => a(href, `<span class="guide-icon ${kind}">${icon(kind)}</span><span><strong>${title}</strong><small>${text}</small></span><span class="quick-arrow">${icon('chevron')}</span>`, 'quick-link')).join('')}
-  </div></section>
-
-  <section class="band timeline-band" id="timeline">
-    <div class="dates"><div><h2>Mốc cần nhớ</h2>${a('/lich-xet-tuyen', 'Xem đủ 7 mốc', 'ghost')}</div><div>${contentBlock('timeline', admissionDefaults.schedule)}</div></div>
-  </section>
-
-  <section class="band packages-band"><h2>Ôn theo mục tiêu của con</h2>
-    ${grid(['topuni-2027', 'easy-ielts', 'gia-su-1-kem-1'].map(slug => packageCard(packages.find(item => item.slug === slug))).join(''), 'three')}
-  </section>
-
-  <section class="band news-band" id="tin"><h2>Có gì mới cho 2K9?</h2>${a('/tin-tuc', 'Tất cả điểm tin', 'more')}
-    ${grid(news.map((item, index) => [item, index]).filter(([item]) => item.category === 'dai-hoc').map(([item, index]) => newsCard(item, index, true)).join(''), 'news-overview')}
-  </section>
-
-  <section class="band asks-band"><h2>Bố mẹ hỏi nhiều</h2>${a('/video', 'Xem theo chủ đề', 'more')}
-    ${grid([videoTopics[0][2][0], videoTopics[1][2][0], videoTopics[3][2][0]].map(videoCard).join(''), 'three')}
-  </section>
-
-  <section class="band about-band" id="gioi-thieu"><div>
-    <h2>Mình là ${site.teacher}</h2>
-    <p>Mình là giảng viên Bộ môn Toán – Tin, Trường Đại học Y Dược Thái Bình. Mình đang đồng hành cùng Galaxy Education để kết nối phụ huynh, học sinh với các chương trình học trực tuyến, và có nhận hoa hồng khi gia đình đăng ký.</p>
-    ${a('/gioi-thieu', 'Đọc câu chuyện của mình', 'ghost')}
-  </div></section>
-
-  <div class="band">${leadForm('Trang chủ')}</div>`
-const studyStages = [
-  ["Khám phá", "Bắt đầu từ điều con thích", "Chọn tổ hợp môn con học tốt và khám phá các nhóm ngành liên quan.", "/huong-nghiep/#ban-do-nganh", "Mở bản đồ ngành nghề"],
-  ["Tra đề án", "Kiểm tra ngành ở từng trường", "Đối chiếu mã ngành, tổ hợp và phương thức trong thông báo tuyển sinh.", "/de-an/#school-search", "Tra đề án theo trường"],
-  ["Nguyện vọng", "Lập danh sách nguyện vọng", "Ghi những lựa chọn của con theo thứ tự ưu tiên và lưu trên thiết bị.", "/nguyen-vong/#plan", "Mở danh sách nguyện vọng"]
-]
-const studyFlight = `<section class="study-flight" aria-labelledby="flight-title">
-<div class="flight-head"><div><h3 id="flight-title">Chuyến bay chọn ngành</h3><p>Chọn một chặng để bắt đầu.</p></div>
-<button class="flight-replay" type="button" hidden>Bay lại</button></div>
-<div class="flight-controls" role="group" aria-label="Các chặng chọn ngành" hidden>${studyStages.map(([label], index) => `<button type="button" data-stage="${index}" aria-controls="flight-stop-${index}" aria-pressed="false">${label}</button>`).join("")}</div>
-<div class="flight-layout"><div class="flight-board" hidden><canvas aria-hidden="true"></canvas></div>
-<div class="flight-stops">${studyStages.map(([, title, description, url, action], index) => `<div class="flight-stop" id="flight-stop-${index}"><h4>${title}</h4><p>${description}</p><a href="${url}">${action} <span aria-hidden="true">↗</span></a></div>`).join("")}</div></div></section>`
+const mark = value => value === null || value === undefined ? '–' : value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+const trendOf = ([, before, after]) => before === null ? ['flat', 'Mới'] : after === before ? ['flat', 'Bằng'] : after > before ? ['up', '▲ ' + mark(Math.round((after - before) * 100) / 100)] : ['down', '▼ ' + mark(Math.round((before - after) * 100) / 100)]
+const wishLink = (school, row) => '/nguyen-vong/?' + Object.entries({ nganh: row.major, 'ma-nganh': row.code, truong: school.name, 'ma-truong': school.code, 'to-hop': row.combination.split(',')[0], 'phuong-thuc': 'Điểm thi tốt nghiệp', 'diem-chuan': mark(row.thpt[2]) }).map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&amp;') + '#plan'
+const scoreRow = (school, row) => `<tr data-school="${school.code}" data-text="${row.major} ${row.code} ${school.name} ${row.combination}" data-scores='${JSON.stringify({ thpt: row.thpt, tsa: row.tsa })}'><th scope="row">${row.major}<small>${school.name.replace('Trường ', '')} · ${row.code} · ${row.combination}</small></th>${row.thpt.map(value => `<td data-year>${mark(value)}</td>`).join('')}<td><span data-trend="${trendOf(row.thpt)[0]}">${trendOf(row.thpt)[1]}</span></td><td>${a(wishLink(school, row), 'Thêm vào phiếu')}</td></tr>`
 const combinations = [
   ["A00", "Toán, Vật lí, Hóa học"],
   ["A01", "Toán, Vật lí, Tiếng Anh"],
@@ -240,12 +180,120 @@ const careerMap = [
     ["Công nghệ vật liệu", "Đọc tài liệu kỹ thuật, thử mẫu và đánh giá độ bền."]
   ]]
 ]
+const levels = [
+  ['thpt', 'Cấp 3', ['topuni-2027', 'easy-ielts', 'tieng-trung-hsk']],
+  ['thcs', 'Cấp 2', ['topclass', 'gia-su-1-kem-1', 'easy-pass-easy-speak']],
+  ['tieu-hoc', 'Cấp 1', ['speakwell-milo', 'lap-trinh-icantech']]
+]
+const home = `
+  <div class="ambient-sun" aria-hidden="true"><span class="ambient-wash"></span><span class="ambient-reflections"></span><span class="ambient-rays"></span><canvas class="ambient-particles"></canvas></div>
+  <section class="hero hero-teacher wrap" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="eyebrow">Tư vấn · Tuyển sinh · Ôn thi</p>
+      <h1 id="hero-title">Chọn <span class="hero-nowrap"><span class="hero-highlight">đúng ngành</span>,</span> ôn đúng hướng cho mùa thi 2027</h1>
+      <p>Thông tin từ nguồn chính thức và lộ trình ôn phù hợp với sức học của con.</p>
+      <div class="hero-actions">${ask('Chọn ngành', icon('chat') + 'Nhận tư vấn lộ trình')} ${a('/#cong-cu', icon('scores') + 'Mở công cụ', 'ghost')}</div>
+    </div>
+    <div class="guide-photo">
+      <span class="guide-sun" aria-hidden="true"></span>
+      <div class="guide-frame"><img src="/nguoi-huong-dan.webp" alt="Cô ${site.teacher} mặc áo dài hồng, tay cầm cành hoa" width="581" height="768" fetchpriority="high"></div>
+      <span class="guide-petals" aria-hidden="true">${petals}</span>
+      <p class="guide-name"><i aria-hidden="true">${icon('book')}</i><span><strong>Cô ${site.teacher}</strong><small>Giảng viên Toán – Tin</small></span></p>
+    </div>
+  </section>
+
+  <section class="wrap home-search" aria-labelledby="home-search-title">
+    <div class="home-search-copy"><span class="tag">Điểm chuẩn 2024 · 2025 · 2026</span>
+    <h2 id="home-search-title">Con đang quan tâm trường hay ngành nào?</h2>
+    <p class="home-search-note">Gõ vài chữ là thấy trường, ngành và điểm chuẩn. Bảng điểm đang có ${scoreSchools.length} trường và được bổ sung dần.</p>
+    <form data-home-search role="search">${icon('search')}<input type="search" aria-label="Tên trường hoặc ngành" aria-controls="home-results" aria-expanded="false" role="combobox" aria-autocomplete="list" placeholder="Gõ tên trường hoặc ngành, ví dụ: Bách khoa" autocomplete="off" maxlength="100">
+      <div class="home-results" id="home-results" hidden><output aria-live="polite"></output><ul class="search-results"></ul></div></form>
+    <p class="home-regions">${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(region => a('/de-an/?vung=' + encodeURIComponent(region) + '#school-search', region)).join('')}${a('/diem-chuan', 'Bảng điểm chuẩn')}</p></div>
+    <div class="score-sheet"><table><thead><tr><th scope="col">Ngành</th><th scope="col">2024</th><th scope="col">2025</th><th scope="col">2026</th></tr></thead><tbody>${[['BKA', 'IT1'], ['BKA', 'EE2'], ['YTB', '7720101']].map(([school, code]) => {
+      const found = scoreSchools.find(item => item.code === school)
+      const row = found.rows.find(item => item.code === code)
+      return `<tr><th scope="row">${row.major}<small>${found.name.replace('Trường ', '')}</small></th><td>${mark(row.thpt[0])}</td><td>${mark(row.thpt[1])}</td><td>${mark(row.thpt[2])} <span data-trend="${trendOf(row.thpt)[0]}" aria-hidden="true">${trendOf(row.thpt)[1][0]}</span></td></tr>`
+    }).join('')}</tbody></table><p>Điểm thi tốt nghiệp, thang 30.</p></div>
+  </section>
+
+  <section class="band tools-band" id="cong-cu"><h2>Công cụ cho bố mẹ và con</h2>
+    <article class="wish-feature"><div><span class="tag">2K9 xét tuyển đại học 2027</span><h3>Sắp xếp 15 nguyện vọng</h3>
+      <ul><li>Nhập điểm một lần, phiếu tự tính từng tổ hợp và cộng điểm ưu tiên.</li><li>Thấy ngay ngành nào an toàn, vừa sức hay mạo hiểm.</li><li>Có nhận xét cả phiếu và gợi ý thứ tự, miễn phí.</li></ul>
+      ${a('/nguyen-vong/#plan', 'Bắt đầu xếp nguyện vọng', 'btn')}</div>
+      <div class="wish-sample"><p>Phiếu ví dụ</p><ol>${[['Ngành con mơ ước', 'hard', 'Rất khó'], ['Ngành con rất thích', 'risky', 'Mạo hiểm'], ['Ngành vừa sức', 'fit', 'Vừa sức'], ['Ngành dự phòng', 'safe', 'An toàn']].map(([name, level, text]) => `<li><span>${name}</span><span class="wish-level" data-level="${level}">${text}</span></li>`).join('')}</ol></div></article>
+    <div class="tool-cards">
+      <a class="card tool-card" data-tint="green" href="/tinh-diem-tot-nghiep"><span class="tag">Lớp 12</span><h3>Tính điểm tốt nghiệp</h3><p>Nhập học bạ và điểm thi, xem con đã đủ điểm chưa.</p><span class="tool-figure"><span><b>5,0</b>điểm cần đạt</span><span><b>&gt; 1,0</b>mỗi môn thi</span></span><span class="tool-go">Tính điểm của con</span></a>
+      <a class="card tool-card" data-tint="plum" href="/vao-10/thi-thu"><span class="tag">2K12 thi vào 10</span><h3>Thi thử Toán vào 10</h3><p>Nộp bài là có điểm và lời giải từng câu.</p><span class="tool-figure"><span><b>${mathQuiz.length}</b>câu trắc nghiệm</span><span><b>15</b>phút làm bài</span></span><span class="tool-go">Làm bài thử</span></a>
+      <a class="card tool-card" data-tint="blue" href="/huong-nghiep"><span class="tag">Con chưa chọn được ngành</span><h3>Bản đồ ngành nghề</h3><p>Chọn khối con học tốt để xem các ngành phù hợp.</p><span class="tool-codes">${careerMap.map(([code]) => `<b>${code}</b>`).join('')}</span><span class="tool-go">Xem bản đồ</span></a>
+    </div>
+  </section>
+
+  <section class="band news-band" id="tin"><h2>Có gì mới cho 2K9?</h2>${a('/tin-tuc', 'Tất cả điểm tin', 'more')}
+    ${grid(news.map((item, index) => [item, index]).filter(([item]) => ['dai-hoc', 'tot-nghiep'].includes(item.category)).slice(0, 3).map(([item, index]) => newsCard(item, index, true)).join(''), 'news-overview')}
+  </section>
+
+  <section class="band needs-band"><h2>Bố mẹ cần gì hôm nay?</h2><div class="needs-grid">
+    ${[
+      ['Thông tin tuyển sinh', 'Lịch, cách xét và đề án, kèm nguồn chính thức.', [['/tuyen-sinh', 'Tuyển sinh đại học 2027'], ['/de-an', 'Đề án theo trường'], ['/lich-xet-tuyen', 'Lịch xét tuyển'], ['/vao-10', 'Tuyển sinh vào lớp 10'], ['/truong-chuyen', 'Thi vào trường chuyên']]],
+      ['Tự tra, tự tính', 'Dùng ngay trên điện thoại, không cần cài đặt.', [['/diem-chuan', 'Điểm chuẩn đại học'], ['/nguyen-vong/#plan', 'Phiếu 15 nguyện vọng'], ['/tinh-diem-tot-nghiep', 'Tính điểm tốt nghiệp'], ['/huong-nghiep', 'Bản đồ ngành nghề'], ['/tai-lieu', 'Tài liệu và đề luyện']]],
+      ['Hỏi riêng cô Khánh Hoà', 'Mình đọc trường hợp của con và trả lời trong 1 ngày.', [['/tu-van', 'Tư vấn 1-1'], ['/goi-on-tap', 'Chọn gói ôn'], ['/hoc-bong', 'Tìm học bổng']]]
+    ].map(([title, text, links], index) => `<article class="need-card" data-tint="${['blue', 'green', 'orange'][index]}"${index === 2 ? ' data-main' : ''}><h3>${title}</h3><p>${text}</p><ul>${links.map(([href, label]) => `<li>${a(href, label + icon('chevron'))}</li>`).join('')}</ul>${index === 2 ? a('/lien-he/#dang-ky', 'Đăng ký tư vấn', 'btn') : ''}</article>`).join('')}
+  </div></section>
+
+  <section class="band packages-band"><h2>Gói ôn theo cấp học của con</h2>${a('/goi-on-tap', 'Tất cả gói', 'more')}
+    <div class="page-filter" data-level-tabs hidden role="group" aria-label="Cấp học">${levels.map(([id, title]) => `<button type="button" data-level="${id}" aria-pressed="false">${title}</button>`).join('')}</div>
+    ${levels.map(([id, title, slugs]) => `<div data-level-group="${id}">${grid(slugs.map(slug => packageCard(packages.find(item => item.slug === slug))).join(''), 'three')}</div>`).join('')}
+  </section>
+
+  <section class="band timeline-band" id="timeline">
+    <div class="dates"><div><p class="eyebrow">Tuyển sinh đại học 2027</p><h2>Những mốc cần nhớ</h2><p>Đăng ký và nộp lệ phí có hạn khác nhau. Bố mẹ nhắc con lưu cả hai.</p>${a('/lich-xet-tuyen', icon('calendar') + 'Xem đủ 7 mốc', 'btn')}</div><div>${contentBlock('timeline', admissionDefaults.schedule)}</div></div>
+  </section>
+
+  <section class="band asks-band"><div><h2>Bố mẹ hỏi nhiều</h2><p>Câu trả lời ngắn cho những điều bố mẹ hay nhắn mình.</p>${a('/video', 'Xem theo chủ đề', 'ghost')}</div>
+    <div class="admission-faq">${[videoTopics[0][2][0], videoTopics[1][2][0], videoTopics[3][2][0]].map(([question, points, href, action], index) => `<details${index ? '' : ' open'}><summary>${question}</summary><ul>${points.map(point => `<li>${point}</li>`).join('')}</ul>${a(href, action, 'row')}</details>`).join('')}</div>
+  </section>
+
+  <section class="band about-band" id="gioi-thieu"><div>
+    <p class="eyebrow">Người đồng hành</p><h2>Mình là ${site.teacher}</h2>
+    <p>Mình đang đồng hành cùng Galaxy Education để kết nối phụ huynh, học sinh với các chương trình học trực tuyến.</p>
+    ${a('/gioi-thieu', 'Đọc câu chuyện của mình', 'ghost')}</div>
+    <dl class="about-facts"><div><dt>Giảng viên</dt><dd>Bộ môn Toán – Tin</dd></div><div><dt>Nơi công tác</dt><dd>Trường Đại học Y Dược Thái Bình</dd></div><div><dt>Trả lời phụ huynh</dt><dd>Trong 1 ngày</dd></div></dl>
+  </section>
+
+  <div class="band">${leadForm('Trang chủ')}</div>`
+const studyStages = [
+  ["Khám phá", "Bắt đầu từ điều con thích", "Chọn tổ hợp môn con học tốt và khám phá các nhóm ngành liên quan.", "/huong-nghiep/#ban-do-nganh", "Mở bản đồ ngành nghề"],
+  ["Tra đề án", "Kiểm tra ngành ở từng trường", "Đối chiếu mã ngành, tổ hợp và phương thức trong thông báo tuyển sinh.", "/de-an/#school-search", "Tra đề án theo trường"],
+  ["Nguyện vọng", "Lập danh sách nguyện vọng", "Ghi những lựa chọn của con theo thứ tự ưu tiên và lưu trên thiết bị.", "/nguyen-vong/#plan", "Mở danh sách nguyện vọng"]
+]
+const studyFlight = `<section class="study-flight" aria-labelledby="flight-title">
+<div class="flight-head"><div><h3 id="flight-title">Chuyến bay chọn ngành</h3><p>Chọn một chặng để bắt đầu.</p></div>
+<button class="flight-replay" type="button" hidden>Bay lại</button></div>
+<div class="flight-controls" role="group" aria-label="Các chặng chọn ngành" hidden>${studyStages.map(([label], index) => `<button type="button" data-stage="${index}" aria-controls="flight-stop-${index}" aria-pressed="false">${label}</button>`).join("")}</div>
+<div class="flight-layout"><div class="flight-board" hidden><canvas aria-hidden="true"></canvas></div>
+<div class="flight-stops">${studyStages.map(([, title, description, url, action], index) => `<div class="flight-stop" id="flight-stop-${index}"><h4>${title}</h4><p>${description}</p><a href="${url}">${action} <span aria-hidden="true">↗</span></a></div>`).join("")}</div></div></section>`
 const newsPage = `${intro([], 'Điểm tin giáo dục', 'Tin mới, viết lại dễ hiểu, kèm nguồn gốc.')}
   <div class="page-filter" data-news-controls hidden role="group" aria-label="Chuyên mục điểm tin">
     <button type="button" data-news-filter="" aria-pressed="true">Tất cả</button>
     <button type="button" data-news-filter="dai-hoc" aria-pressed="false">Đại học</button>
+    <button type="button" data-news-filter="tot-nghiep" aria-pressed="false">Thi tốt nghiệp</button>
     <button type="button" data-news-filter="lop-10" aria-pressed="false">Vào lớp 10</button>
+    <button type="button" data-news-filter="dau-cap" aria-pressed="false">Lớp 1, lớp 6</button>
   </div>${grid(news.map((item, index) => newsCard(item, index, false)).join(''), 'news-directory')}`
+
+const newsArticle = item => {
+  const others = news.map((other, index) => [other, index]).filter(([other]) => other !== item)
+  const related = [...others.filter(([other]) => other.category === item.category), ...others.filter(([other]) => other.category !== item.category)].slice(0, 3)
+  return `${intro([['/tin-tuc', 'Điểm tin']], item.title, item.summary)}
+  <article class="news-article">
+    ${publicationMeta(item.source)}
+    <div class="article-body"><h2>Tin này nói gì?</h2><ul class="plain-list">${item.points.map(point => `<li>${point}</li>`).join('')}</ul>
+    <h2>Ai bị ảnh hưởng?</h2><p>${item.who}</p></div>
+    <aside class="article-todo"><h2>Bố mẹ cần làm gì?</h2><p>${item.todo}</p><div class="actions">${ask('Khác', 'Hỏi thêm', 'btn', item.title)}</div></aside>
+    <p class="updated">Cập nhật: ${site.checkedAt}</p>
+  </article>
+  ${block('Tin khác', grid(related.map(([other, index]) => newsCard(other, index, true)).join(''), 'three'))}`
+}
 
 const quickQuestions = [
   ['Điểm sàn là gì?', 'Mức tối thiểu để được đăng ký.'],
@@ -275,7 +323,7 @@ const schoolsPage = `${intro([['/tuyen-sinh', 'Tuyển sinh đại học']], 'Đ
     </div>
     <output id="school-results" aria-live="polite"></output></section>
   ${contentBlock('schools', admissionDefaults.schools)}
-  ${block('Khối Công an, Quân đội', grid(card('Công an', '<p>Dự kiến kết hợp bài thi đánh giá của Bộ Công an với kết quả thi tốt nghiệp THPT, theo Báo Dân trí ngày 30/12/2026. Phương án chính thức: <strong>Chờ công bố</strong>.</p>') + card('Quân đội', '<p><strong>Chờ công bố</strong>. Bố mẹ hỏi thêm ban chỉ huy quân sự nơi con cư trú về sơ tuyển.</p>'), 'two'), 'cong-an')}
+  ${block('Khối Công an, Quân đội', grid(card('Công an', '<p>Ba học viện An ninh, Cảnh sát, Chính trị đã công bố: tuyển thẳng, hoặc kết hợp bài thi của Bộ Công an với điểm tốt nghiệp. Trường khác: <strong>Chờ công bố</strong>.</p>', a('/tin-tuc/ba-hoc-vien-cong-an-2027', 'Đọc tin', 'row')) + card('Quân đội', '<p>Sơ tuyển từ 15/01 đến 31/03/2027, đăng ký tại Ban Tuyển sinh quân sự cấp xã, phường nơi thường trú.</p>', a('/tin-tuc/so-tuyen-quan-doi-2027', 'Đọc tin', 'row')), 'two'), 'cong-an')}
   ${callout('Lưu trường con quan tâm', 'Rồi xem lịch xét tuyển để không lỡ hạn.', a('/nguyen-vong/#plan', 'Mở phiếu nguyện vọng', 'btn') + a('/lich-xet-tuyen', 'Xem lịch', 'ghost'))}`
 
 const schedulePage = `${intro([['/tuyen-sinh', 'Tuyển sinh đại học']], 'Lịch xét tuyển 2027', '7 mốc không được quên. Các mốc có thể được điều chỉnh.', `<button class="btn" type="button" data-print>Tải PDF</button>${a('/tep/lich-xet-tuyen-2027.ics', 'Thêm vào lịch điện thoại', 'ghost', ' download')}`)}
@@ -287,7 +335,7 @@ const examsPage = `${intro([['/tuyen-sinh', 'Tuyển sinh đại học']], 'Kỳ
   ${grid(exams.map(([name, host, text, url, slug]) => card(name, `<small>${host}</small><p>${text}</p>`, out(url, 'Cổng chính thức', 'row') + (slug ? a('/goi-on-tap/' + slug, 'Xem gói ôn', 'row') : ask('Chọn gói ôn', 'Hỏi gói ôn', 'row', 'Ôn ' + name)))).join(''), 'three')}
   ${block('Phân vân giữa hai kỳ thi?', `<p>Lập hai cột: ngành dùng được, điểm thi thử, lịch, chi phí, số tuần ôn.</p><div class="actions">${file('so-sanh-hai-ky-thi.csv', 'Tải bảng so sánh (mở bằng Excel)')}</div>`)}`
 
-const gradeTenPage = `${intro([], 'Tuyển sinh vào lớp 10', 'Con lớp 9 có những hướng đi nào?', a('/vao-10/tra-cuu', 'Chọn tỉnh để tra cứu', 'btn') + a('/tin-tuc/?chuyen-muc=lop-10', 'Tin vào lớp 10', 'ghost'))}
+const gradeTenPage = `${intro([], 'Tuyển sinh vào lớp 10', 'Con lớp 9 có những hướng đi nào?', a('/vao-10/tra-cuu', 'Chọn tỉnh để tra cứu', 'btn') + a('/vao-10/thi-thu', 'Thi thử Toán', 'ghost') + a('/tin-tuc/?chuyen-muc=lop-10', 'Tin vào lớp 10', 'ghost'))}
   ${block('Bốn hướng đi sau lớp 9', grid([
     ['Công lập, tư thục', 'Thi hoặc xét tuyển theo kế hoạch của tỉnh.', 'Tư thục có học phí, hỏi đủ các khoản cả năm.', 'Học hết THPT, thi tốt nghiệp và xét đại học.'],
     ['Trường chuyên', 'Thi thêm môn chuyên, điều kiện riêng từng trường.', 'Tính cả chi phí ôn và đi lại nếu ở xa.', 'Học sâu một môn, vẫn thi tốt nghiệp như các bạn.'],
@@ -304,42 +352,82 @@ const giftedPage = `${intro([['/vao-10', 'Vào lớp 10']], 'Thi vào trường 
     <details><summary>Gợi ý</summary><p>Đặt t = ab. Viết a² + b² theo t, rồi tìm xem t lớn nhất bằng bao nhiêu.</p></details>
     <details><summary>Lời giải</summary><p>Ta có a² + b² = (a + b)² − 2ab = 16 − 2t, với 0 &lt; t ≤ ((a + b)/2)² = 4.</p><p>Vậy P = 16 − 2t + 8/t. Khi t tăng thì −2t và 8/t đều giảm, nên P nhỏ nhất khi t = 4.</p><p>Khi đó P = 16 − 8 + 2 = 10, đạt được khi a = b = 2.</p></details></div>`)}`
 
+const quizPage = `${intro([['/vao-10', 'Vào lớp 10']], 'Thi thử Toán vào 10', '10 câu, làm trong khoảng 15 phút. Nộp bài là có lời giải từng câu.')}
+  <form class="quiz" data-quiz>
+    <ol>${mathQuiz.map(([question, options, answer, explain], index) => `<li data-answer="${answer}"><fieldset><legend>${question.replaceAll('<', '&lt;')}</legend><div class="quiz-options">${options.map((option, position) => `<label><input type="radio" name="cau-${index + 1}" value="${position}"><span>${option.replaceAll('<', '&lt;')}</span></label>`).join('')}</div><p data-explain hidden>${explain}</p></fieldset></li>`).join('')}</ol>
+    <output class="score-result" data-quiz-result aria-live="polite" hidden><strong></strong><span></span></output>
+    <div class="actions"><button class="btn" type="submit">Nộp bài</button><button class="ghost" type="reset">Làm lại</button></div>
+  </form>
+  ${callout('Con vướng ở phần nào?', 'Chụp câu con làm sai gửi mình, mình gợi ý phần nên ôn lại.', zalo('Nhắn Zalo', 'btn') + a('/goi-on-tap/topclass', 'Xem TopClass', 'ghost'))}`
+
 const gradeTenLookup = `${intro([['/vao-10', 'Vào lớp 10']], 'Điểm chuẩn vào lớp 10', 'Chọn tỉnh để xem nguồn chính thức.')}
   <section class="lookup-panel"><label>Tỉnh/thành<select data-province-lookup><option value="">Chọn tỉnh/thành</option>${provinces.map(name => `<option${name === 'Hà Nội' ? ' data-url="https://hanoi.edu.vn/"' : name === 'TP. Hồ Chí Minh' ? ' data-url="https://hcm.edu.vn/"' : ''}>${name}</option>`).join('')}</select></label>
   <output aria-live="polite" data-province-result>Bảng điểm theo trường đang được đối chiếu với từng Sở GD&amp;ĐT.</output></section>
   ${block('Đọc bảng điểm thế nào?', '<ul class="plain-list"><li>Xem đúng thang điểm. Có nơi nhân hệ số Toán và Ngữ văn.</li><li>So chỉ tiêu với số đăng ký, không chỉ nhìn điểm.</li><li>Trường chuyên có điểm riêng cho từng môn chuyên.</li></ul>')}`
 
-const wishPage = `${intro([], 'Sắp xếp nguyện vọng', 'Ghi tối đa 15 nguyện vọng, đổi thứ tự và tải về Excel.', '<button class="btn" type="button" id="plan">Mở phiếu nguyện vọng</button>')}
-  <output class="action-feedback" id="plan-feedback" aria-live="polite"></output>
-  ${block('Ba việc cần làm', steps(['Ghi ngành và trường con thích', 'Đưa ngành con muốn nhất lên trên cùng', 'Giữ vài nguyện vọng dự phòng']) + '<p>Phiếu chỉ lưu trên thiết bị của bố mẹ, không gửi về website.</p>')}
-  ${callout('Muốn có người xem lại cả phiếu?', 'Nhắn mình phiếu của con và mức phí sẽ được báo trước.', ask('Nguyện vọng', 'Nhờ xem phiếu'))}
-  <dialog id="choices" aria-labelledby="choices-title">
+const field = (name, label) => `<label>${label}<input name="${name}" inputmode="decimal" autocomplete="off" maxlength="5" placeholder="0–10"></label>`
+const graduationPage = `${intro([], 'Tính điểm tốt nghiệp', 'Nhập điểm thật hoặc điểm dự kiến, kết quả hiện ngay.')}
+  <form class="score-tool" data-graduation>
+    <div class="score-inputs">
+      <fieldset><legend>Điểm trung bình cả năm</legend><div>${field('year10', 'Lớp 10')}${field('year11', 'Lớp 11')}${field('year12', 'Lớp 12')}</div>
+        <details class="subject-years"><summary>Tính từ điểm từng môn</summary><p>Ghi điểm cả năm của các môn con học. Môn chỉ có nhận xét thì bỏ qua.</p>
+          <table><thead><tr><th scope="col">Môn</th><th scope="col">Lớp 10</th><th scope="col">Lớp 11</th><th scope="col">Lớp 12</th></tr></thead><tbody>${['Ngữ văn', 'Toán', 'Ngoại ngữ', 'Lịch sử', 'Quốc phòng, an ninh', 'Địa lí', 'Kinh tế, pháp luật', 'Vật lí', 'Hóa học', 'Sinh học', 'Công nghệ', 'Tin học', 'Môn khác có điểm'].map(name => `<tr><th scope="row">${name}</th>${[10, 11, 12].map(year => `<td><input data-year-mark="year${year}" aria-label="${name}, lớp ${year}" inputmode="decimal" autocomplete="off" maxlength="5"></td>`).join('')}</tr>`).join('')}</tbody></table></details></fieldset>
+      <fieldset><legend>Điểm thi tốt nghiệp</legend><div>${field('exam1', 'Toán')}${field('exam2', 'Ngữ văn')}${field('exam3', 'Môn chọn 1')}${field('exam4', 'Môn chọn 2')}</div>
+        <label class="score-check"><input type="checkbox" name="exempt"><span>Con được miễn thi Ngoại ngữ</span></label></fieldset>
+      <fieldset><legend>Điểm cộng, nếu có</legend><div>
+        <label>Diện ưu tiên<select name="priority"><option value="0">Không có</option><option value="0.25">Diện cộng 0,25</option><option value="0.5">Diện cộng 0,5</option></select></label>
+        <label>Giải thưởng<select name="bonus"><option value="0">Không có</option><option value="2">Nhất, nhì, ba quốc gia hoặc nhất tỉnh</option><option value="1.5">Khuyến khích quốc gia hoặc nhì tỉnh</option><option value="1">Ba tỉnh</option></select></label></div></fieldset>
+    </div>
+    <div class="score-result"><output data-graduation-result aria-live="polite"><strong>Còn thiếu 7 ô điểm</strong><span>Con có thể nhập điểm dự kiến.</span></output>
+      <p>Điểm chỉ tính trên máy của con, không gửi đi đâu.</p><button class="ghost" type="reset">Nhập lại</button></div>
+  </form>
+  ${block('Cách tính', `<ul class="plain-list"><li>Trung bình ba năm học = (lớp 10 + lớp 11 × 2 + lớp 12 × 3) : 6.</li><li>Điểm xét tốt nghiệp = (trung bình bài thi + điểm giải thưởng : 4 + trung bình ba năm học) : 2 + điểm ưu tiên.</li><li>Con đạt khi được từ 5,0 điểm và môn thi nào cũng trên 1,0.</li></ul>${publicationMeta({ status: 'draft', title: 'Dự thảo Quy chế thi tốt nghiệp 2027, theo Tạp chí Giáo dục Việt Nam', url: 'https://giaoduc.net.vn/du-kien-cong-thuc-tinh-diem-xet-tot-nghiep-trung-hoc-pho-thong-2027-post264316.gd', date: '' })}`)}
+  ${callout('Đây chưa phải điểm xét đại học', 'Đại học xét theo tổ hợp và phương thức của từng ngành.', a('/nguyen-vong/#plan', 'Mở phiếu nguyện vọng', 'btn') + a('/de-an', 'Tra đề án', 'ghost'))}`
+
+const examSubjects = [['toan', 'Toán'], ['van', 'Ngữ văn'], ['anh', 'Tiếng Anh'], ['li', 'Vật lí'], ['hoa', 'Hóa học'], ['sinh', 'Sinh học'], ['su', 'Lịch sử'], ['dia', 'Địa lí'], ['tin', 'Tin học']]
+const wishPage = `${intro([], 'Sắp xếp nguyện vọng', 'Nhập điểm một lần, phiếu tự tính điểm từng tổ hợp, so với điểm chuẩn và gợi ý thứ tự.')}
+  <p class="notice">Phiếu tự lưu trên thiết bị của bố mẹ, không gửi về website.</p>
+  <span id="plan" class="plan-anchor"></span>
+  <section class="wish-planner" id="choices" aria-label="Phiếu nguyện vọng">
     <form>
-      <button class="icon-close" type="button" data-close-plan aria-label="Đóng danh sách">✕</button>
-      <h2 id="choices-title">Phiếu nguyện vọng</h2>
-      <p>Phiếu này lưu tối đa 15 lựa chọn trên thiết bị. Đặt ngành con muốn học nhất lên đầu.</p>
+      <details class="wish-scores" id="wish-scores" open><summary>Bước 1. Điểm của con</summary>
+        <div class="subject-grid">${examSubjects.map(([key, label]) => `<label>${label}<input name="mark-${key}" data-subject="${key}" data-label="${label}" inputmode="decimal" autocomplete="off" maxlength="5" placeholder="0–10"></label>`).join('')}</div>
+        <div class="priority-grid"><label>Khu vực<select name="mark-area"><option value="0">KV3 hoặc chưa rõ</option><option value="0.25">KV2: +0,25</option><option value="0.5">KV2-NT: +0,5</option><option value="0.75">KV1: +0,75</option></select></label>
+        <label>Đối tượng<select name="mark-group"><option value="0">Không có</option><option value="1">Nhóm 2: +1</option><option value="2">Nhóm 1: +2</option></select></label></div>
+        <output aria-live="polite"></output><ul></ul>
+        <p>Từ 22,5 điểm, điểm ưu tiên giảm dần. Mức cộng theo quy chế 2026, bố mẹ kiểm tra lại khi trường công bố năm 2027. Trường nào có môn chính thì chọn thêm ô “Môn nhân đôi”.</p></details>
+      <h2>Bước 2. Các nguyện vọng</h2>
+      <p>Đặt ngành con muốn học nhất lên đầu. Chọn ngành trong gợi ý thì mã, trường và điểm chuẩn tự điền.</p>
       <div class="wish-toolbar"><output id="wish-count" aria-live="polite"></output><button class="ghost" type="button" data-add-wish>Thêm nguyện vọng</button></div>
       <ol id="wish-list" class="wish-list"></ol>
+      <section class="wish-review" id="wish-review" aria-live="polite" hidden><h3>Bước 3. Nhận xét cả phiếu</h3><ul></ul><p>Mức này chỉ so với điểm chuẩn năm trước, không bảo đảm đỗ hay trượt.</p>
+        <div id="wish-suggestion" hidden><h3>Thứ tự gợi ý</h3><ol></ol><p>Ngành khó lên trước, ngành chắc đỗ xuống cuối. Nếu con thích hẳn một ngành hơn, cứ để ngành đó ở trên.</p><button class="btn" type="button">Dùng thứ tự này</button></div></section>
+      <datalist id="known-majors">${scoreSchools.flatMap(school => school.rows.map(row => `<option value="${row.major} (${row.code})" data-fill='${JSON.stringify([row.major, row.code, school.name, school.code, row.combination.split(',')[0], mark(row.thpt[2])])}'>${school.name}</option>`)).join('')}</datalist>
       <template id="wish-template">
         <li class="wish-row">
-          <div class="wish-row-head"><strong data-wish-number></strong><div class="wish-order">
+          <div class="wish-row-head"><span class="wish-name"><strong data-wish-number></strong><span class="wish-level" data-wish-level hidden></span></span><div class="wish-order">
             <button type="button" data-move="-1" aria-label="Đưa lên" title="Đưa lên">↑</button>
             <button type="button" data-move="1" aria-label="Đưa xuống" title="Đưa xuống">↓</button>
             <button type="button" data-remove-wish>Xóa</button>
           </div></div>
           <div class="wish-fields">
-            <label>Ngành học<input name="major" maxlength="140"></label><label>Mã ngành<input name="majorCode" maxlength="24"></label>
+            <label>Ngành học<input name="major" maxlength="140" list="known-majors" autocomplete="off"></label><label>Mã ngành<input name="majorCode" maxlength="24"></label>
             <label>Trường<input name="school" maxlength="160"></label><label>Mã trường<input name="schoolCode" maxlength="16"></label>
             <label>Phương thức<input name="method" maxlength="120" placeholder="Ví dụ: điểm thi THPT"></label>
             <label>Tổ hợp<input name="combination" maxlength="12" placeholder="A00"></label>
+            <label>Môn nhân đôi<select name="double"><option value="">Không</option>${examSubjects.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select></label>
+            <label>Điểm của con<input name="score" inputmode="decimal" maxlength="7" placeholder="25,5"></label>
+            <label>Điểm chuẩn năm trước<input name="cutoff" inputmode="decimal" maxlength="7" placeholder="24,75"></label>
           </div>
         </li>
       </template>
       <details id="wish-notes" class="wish-notes"><summary>Ghi chú riêng</summary><label>Ghi chú<textarea name="notes" rows="4" maxlength="3000"></textarea></label></details>
       <output id="wish-status" role="status"></output>
-      <div class="wish-footer"><button class="ghost" type="button" data-export-wishes>Xuất CSV cho Excel</button><button class="btn" type="submit">Lưu danh sách</button></div>
+      <div class="wish-footer"><button class="btn" type="button" data-review-wishes>Xem nhận xét và gợi ý</button><button class="ghost" type="button" data-export-wishes>Xuất CSV cho Excel</button><button class="ghost" type="submit">Lưu ngay</button></div>
     </form>
-  </dialog>`
+  </section>
+  ${block('Xếp phiếu thế nào cho đúng?', grid(card('Thích nhất đặt trước', '<p>Con trúng tuyển nguyện vọng cao nhất đủ điểm. Đặt ngành khó lên đầu không làm mất cơ hội ở các ngành sau.</p>') + card('Đủ ba nhóm', '<p>Vài ngành mơ ước, phần lớn vừa sức, và ít nhất hai ngành an toàn mà con vẫn muốn học.</p>') + card('Kiểm tra từng dòng', '<p>Mã trường, mã ngành, tổ hợp và học phí. Sai một mã là thành nguyện vọng khác.</p>'), 'three') + `<div class="actions">${a('/diem-chuan', 'Tra điểm chuẩn', 'btn')}${a('/lich-xet-tuyen', 'Xem mốc đăng ký', 'ghost')}</div>`)}
+  ${callout('Muốn có người xem lại cả phiếu?', 'Nhắn mình phiếu của con và mức phí sẽ được báo trước.', ask('Nguyện vọng', 'Nhờ xem phiếu'))}`
 
 const careersPage = `${intro([], 'Bản đồ ngành nghề', 'Con chưa biết chọn ngành? Bắt đầu từ môn con học tốt và việc con thích làm.')}
   <section class="inner-block career-map" id="ban-do-nganh"><h2>Chọn khối con học tốt</h2>
@@ -352,7 +440,17 @@ const careersPage = `${intro([], 'Bản đồ ngành nghề', 'Con chưa biết 
   ${callout('Làm thử trắc nghiệm Holland', 'Kết quả là gợi ý để trò chuyện, không phải kết luận.', ask('Chọn ngành', 'Nhận đường dẫn trắc nghiệm', 'btn', 'Trắc nghiệm Holland'))}`
 
 const scoresPage = `${intro([], 'Điểm chuẩn đại học', 'Xem điểm 3 năm để biết ngành đang tăng hay giảm.')}
-  <p class="notice">Bảng điểm 2024–2026 theo trường và ngành đang được đối chiếu. Trong lúc chờ, bố mẹ xem điểm trên web của từng trường.</p>
+  <section class="lookup-panel" data-score-filter hidden>
+    <label>Tên ngành hoặc mã<input type="search" placeholder="Ví dụ: Y khoa, IT1" maxlength="60" autocomplete="off"></label>
+    <label>Trường<select><option value="">Tất cả</option>${scoreSchools.map(school => `<option value="${school.code}">${school.name}</option>`).join('')}</select></label>
+    <label>Phương thức<select><option value="thpt">Điểm thi tốt nghiệp</option><option value="tsa">TSA (Bách khoa)</option></select></label>
+    <label>Sắp xếp<select><option value="cao">Điểm cao trước</option><option value="thap">Điểm thấp trước</option></select></label>
+    <output aria-live="polite"></output></section>
+  <div class="school-cards" hidden>${[...new Set(scoreSchools.map(school => school.region))].map(region => `<section><h2>${region}</h2><div>${scoreSchools.filter(school => school.region === region).map(school => { const marks = school.rows.map(row => row.thpt[2]); return `<button type="button" data-pick-school="${school.code}" aria-pressed="false"><strong>${school.name}</strong><span>${school.code} · ${school.rows.length} ngành</span><span>Điểm 2026: ${mark(Math.min(...marks))} đến ${mark(Math.max(...marks))}</span></button>` }).join('')}</div></section>`).join('')}</div>
+  <div class="score-scroll"><table class="score-table" data-score-table><caption class="sr-only">Điểm chuẩn theo ngành, năm 2024 đến 2026</caption>
+    <thead><tr><th scope="col">Ngành</th><th scope="col">2024</th><th scope="col">2025</th><th scope="col">2026</th><th scope="col">So với 2025</th><th scope="col"><span class="sr-only">Thêm vào phiếu</span></th></tr></thead>
+    <tbody>${scoreSchools.flatMap(school => school.rows.map(row => scoreRow(school, row))).join('')}</tbody></table></div>
+  <p class="score-source">Dấu – là năm chưa có số liệu. Mã ngành và cách xét năm 2027 có thể đổi. Nguồn: ${scoreSchools.map(school => `${school.sourceName} (${school.sources.map(([year, url]) => out(url, year)).join(', ')})`).join('; ')}. Trường khác đang được bổ sung.</p>
   ${block('So điểm sao cho đúng?', grid(card('Cùng thang điểm', '<p>Điểm HSA, TSA và thang 30 không so trực tiếp với nhau.</p>') + card('Cùng phương thức', '<p>Một ngành có thể có nhiều điểm chuẩn, mỗi phương thức một mức.</p>') + card('Cùng mã ngành', '<p>Chương trình chuẩn và chất lượng cao thường có điểm khác nhau.</p>'), 'three') + '<p>Điểm năm trước không bảo đảm năm nay.</p>')}
   ${callout('Con quan tâm ngành nào?', 'Tìm trường trước, rồi ghi vào phiếu nguyện vọng.', a('/de-an/#school-search', 'Tìm theo trường', 'btn') + a('/nguyen-vong/#plan', 'Thêm vào nguyện vọng', 'ghost') + a('/vao-10/tra-cuu', 'Điểm vào lớp 10', 'ghost'))}`
 
@@ -372,7 +470,7 @@ const packagesPage = `${intro([], 'Gói ôn tập', 'Chọn gói theo ba câu h�
   <section class="lookup-panel" data-package-filter hidden><label>Con lớp mấy<select name="grade"><option value="">Tất cả các lớp</option>${Array.from({ length: 12 }, (_, index) => `<option value="${index + 1}">Lớp ${index + 1}</option>`).join('')}</select></label>
     <label>Mục tiêu gần nhất<select name="group"><option value="">Tất cả mục tiêu</option>${packageGroups.map(group => `<option>${group}</option>`).join('')}</select></label><output aria-live="polite"></output></section>
   <div class="package-groups">${packageGroups.map(group => `<section class="package-group" data-package-group="${group}" style="--n:${packages.filter(item => item.group === group).length}"><h2>${group}</h2>${grid(packages.filter(item => item.group === group).map(item => packageCard(item).replace('<article ', `<article data-grades="${item.grades.join(' ')}" `)).join(''))}</section>`).join('')}</div>
-  <p class="notice">Các gói thuộc hệ sinh thái Galaxy Education và đối tác. ${commission}</p>
+  <p class="notice">Các gói thuộc hệ sinh thái Galaxy Education và đối tác.</p>
   ${callout('Chưa biết chọn?', 'Nhắn mình ba thông tin: con lớp mấy, mục tiêu gần nhất, mỗi tuần có mấy giờ tự học.', zalo('Nhắn Zalo', 'btn'))}`
 const packagePage = item => `${intro([['/goi-on-tap', 'Gói ôn tập']], item.name, item.title + '.', ask('Chọn gói ôn', 'Nhận tư vấn gói này', 'btn', item.name))}
   <div class="grid two package-detail">
@@ -382,12 +480,12 @@ const packagePage = item => `${intro([['/goi-on-tap', 'Gói ôn tập']], item.n
   ${block('Lộ trình', steps(item.steps))}
   ${block('Học phí và điều kiện', `<p>${item.price || 'Học phí, ưu đãi, hạn và điều kiện hoàn phí thay đổi theo đợt. Bố mẹ nhắn mình để nhận bảng mới nhất trước khi quyết định.'}</p>`)}
   ${block('Hỏi đáp', faqList(item.faq))}
-  <p class="notice">${commission}</p>
   ${leadForm(item.name)}`
 
 const scholarshipPage = `${intro([], 'Săn học bổng', 'Mỗi trường có suất, mức và hạn riêng theo từng kỳ tuyển sinh.')}
   ${grid([['VinUni', 'Đại học tư thục phi lợi nhuận tại Hà Nội.', 'https://vinuni.edu.vn/'], ['BUV', 'Đại học Anh Quốc Việt Nam, cấp bằng của Anh.', 'https://www.buv.edu.vn/'], ['RMIT Việt Nam', 'Cấp bằng của Đại học RMIT, Úc.', 'https://www.rmit.edu.vn/']]
-    .map(([name, text, url]) => card(name, `<p>${text}</p><p>Bảng học bổng kỳ 2027 đang được đối chiếu.</p>`, out(url, 'Web của trường', 'row') + ask('Khác', 'Hỏi học bổng', 'row', 'Học bổng ' + name))).join(''), 'three')}
+    .map(([name, text, url]) => card(name, `<p>${text}</p>${name.startsWith('RMIT') ? `<p>${a('#rmit', 'Hạn nộp 05/03/2027')}</p>` : '<p>Bảng học bổng kỳ 2027 đang được đối chiếu.</p>'}`, out(url, 'Web của trường', 'row') + ask('Khác', 'Hỏi học bổng', 'row', 'Học bổng ' + name))).join(''), 'three')}
+  ${block('RMIT Việt Nam, kỳ 2027', `${grid(card('Hạn nộp 05/03/2027', '<p>Áp dụng cho học bổng đại học của học sinh Việt Nam. Kết quả công bố ngày 28/05/2027.</p>') + card('Học bổng toàn phần', '<ul><li>7 suất, 100% học phí chương trình cử nhân.</li><li>Điểm trung bình theo tỷ trọng từ 9,0.</li><li>IELTS 6,5, không kỹ năng nào dưới 6,0.</li></ul>') + card('Học bổng bán phần', '<p>Từ 25% đến 50% học phí, theo ngành hoặc thành tích học tập.</p>'), 'three')}<p>Cách tính điểm trung bình: 30% lớp 10, 30% lớp 11, 40% học kỳ 1 lớp 12.</p>${publicationMeta({ status: 'official', title: 'RMIT Việt Nam', url: 'https://www.rmit.edu.vn/vi/hoc-tap-tai-rmit/hoc-bong/hoc-bong-dai-hoc-cho-sinh-vien-tuong-lai/hoc-bong-toan-phan', date: '' })}`, 'rmit')}
   ${block('Lộ trình chuẩn bị', steps(['Xem hồ sơ', 'Chọn ngành', 'Ôn chứng chỉ', 'Viết luận', 'Nộp', 'Phỏng vấn']))}`
 
 const documentsPage = `${intro([], 'Kho tài liệu', 'Tài liệu gọn, dùng được ngay.')}
@@ -406,12 +504,12 @@ const videosPage = `${intro([], 'Video tư vấn', 'Những câu bố mẹ hay h
 
 const aboutPage = `${intro([], 'Chào bố mẹ và các con!', 'Câu chuyện của cô Khánh Hoà.')}
   <section class="inner-block story"><div class="guide-photo"><span class="guide-sun" aria-hidden="true"></span><div class="guide-frame"><img src="/nguoi-huong-dan.webp" alt="Cô ${site.teacher} mặc áo dài hồng, tay cầm cành hoa" width="581" height="768"></div><span class="guide-petals" aria-hidden="true">${petals}</span></div>
-  <div class="story-copy">${biography.map(text => `<p>${text}</p>`).join('')}<p class="notice">${commission}</p>${a('/lien-he/#dang-ky', 'Trò chuyện với cô', 'btn')}</div></section>`
+  <div class="story-copy">${biography.map(text => `<p>${text}</p>`).join('')}${a('/lien-he/#dang-ky', 'Trò chuyện với cô', 'btn')}</div></section>`
 
 const communityPage = `${intro([], 'Cộng đồng phụ huynh', 'Nhóm Zalo theo năm sinh của con.')}
   ${grid(communityGroups.map(([year, text, url]) => card('Phụ huynh ' + year, `<p>${text}</p>`, out(url, 'Vào nhóm Zalo', 'btn'))).join(''), 'four')}
   ${block('Nội quy', '<p>Không đăng quảng cáo, không đăng thông tin riêng của học sinh.</p>')}
-  ${block('Lộ trình theo lớp', grid([['Lớp 12', 'Chốt ngành, phương thức.', '/tuyen-sinh', 'Xem tuyển sinh 2027'], ['Lớp 11', 'Chọn kỳ thi.', '/ky-thi-rieng', 'Xem kỳ thi riêng'], ['Lớp 10', 'Khám phá sở trường.', '/huong-nghiep', 'Mở bản đồ ngành']].map(([title, text, href, action]) => card(title, `<p>${text}</p>`, a(href, action, 'row'))).join(''), 'three'))}`
+  ${block('Năm học này con cần làm gì?', grid(roadmap.map(([year, grade, goal, tasks, href, action]) => card(goal, `<small>${year} · ${grade}</small><ul>${tasks.map(task => `<li>${task}</li>`).join('')}</ul>`, a(href, action, 'row'), 'roadmap-card')).join(''), 'three'), 'lo-trinh')}`
 
 const partnerPage = `${intro([], 'Hợp tác giáo dục', 'Trở thành đại sứ giáo dục online.')}
   ${grid(card('Công việc', '<p>Tìm hiểu nhu cầu, tư vấn chương trình, theo sát học viên.</p>') + card('Đối tượng', '<p>Thầy cô, người làm thêm quan tâm giáo dục.</p>') + card('Quyền lợi', '<p>Theo chính sách của chương trình. Mình gửi bản đầy đủ khi trao đổi.</p>'), 'three')}
@@ -432,16 +530,19 @@ const privacyPage = `${intro([], 'Chính sách bảo mật', 'Mình lấy ít th
 const pages = [
   ['/', 'Thông tin – Tư vấn tuyển sinh đại học 2027 và gói ôn thi', home, 'Thông tin từ nguồn chính thức và lộ trình ôn phù hợp với sức học của con.', ['refraction.js'], null],
   ['/tin-tuc', 'Tin tuyển sinh mới nhất cho phụ huynh', newsPage, 'Tin mới, viết lại dễ hiểu, kèm nguồn gốc.', [], ['Điểm tin giáo dục', 'Thông tin', 'tin tức tuyển sinh']],
+  ...news.map(item => ['/tin-tuc/' + item.slug, item.title, newsArticle(item), item.summary, [], null]),
   ['/tuyen-sinh', 'Tuyển sinh đại học 2027: phương thức, tổ hợp, kỳ thi', admissionPage, 'Chọn ngành trước, chọn phương thức sau, rồi mới chọn lớp ôn.', [], ['Tuyển sinh đại học 2027', 'Thông tin', 'phương thức tổ hợp điểm sàn điểm chuẩn ' + combinations.flat().join(' ')]],
   ['/de-an', 'Đề án tuyển sinh 2027 các trường đại học', schoolsPage, 'Trường nào đã công bố cách tuyển sinh 2027, kèm nguồn.', [], ['Đề án tuyển sinh 2027', 'Thông tin', 'danh sách trường mã trường chỉ tiêu công an quân đội']],
   ['/lich-xet-tuyen', 'Lịch xét tuyển đại học 2027 cho 2K9', schedulePage, 'Bảy mốc xét tuyển đại học 2027 không được quên.', [], ['Lịch xét tuyển 2027', 'Thông tin', 'mốc đăng ký lệ phí nhập học']],
   ['/ky-thi-rieng', 'HSA, TSA, V-ACT, SPT, SAT, IELTS: chọn kỳ thi nào', examsPage, 'Chỉ thi kỳ mà ngành con muốn học có nhận.', [], ['Kỳ thi riêng và chứng chỉ', 'Thông tin', exams.map(item => item[0] + ' ' + item[1]).join(' ') + ' đánh giá năng lực tư duy']],
   ['/vao-10', 'Tuyển sinh vào lớp 10 năm 2027', gradeTenPage, 'Bốn hướng đi sau lớp 9 và kế hoạch ôn 4 tuần.', [], ['Tuyển sinh vào lớp 10', 'Thông tin', 'lớp 9 công lập tư thục học nghề thường xuyên']],
   ['/vao-10/tra-cuu', 'Tra cứu điểm chuẩn vào lớp 10', gradeTenLookup, 'Nguồn điểm chuẩn vào lớp 10 theo tỉnh/thành.', [], ['Điểm chuẩn vào lớp 10', 'Công cụ', 'tra cứu tỉnh sở giáo dục']],
+  ['/vao-10/thi-thu', 'Thi thử Toán vào lớp 10 có lời giải', quizPage, 'Bài luyện 10 câu Toán vào lớp 10, chấm điểm và có lời giải ngay.', ['quiz.js'], ['Thi thử Toán vào 10', 'Công cụ', 'đề luyện trắc nghiệm toán lớp 9 lời giải']],
   ['/truong-chuyen', 'Thi vào trường chuyên: cẩm nang và đề luyện', giftedPage, 'Cẩm nang và bài luyện hằng tuần cho con thi chuyên.', [], ['Thi vào trường chuyên', 'Thông tin', 'môn chuyên đề luyện cẩm nang']],
   ['/nguyen-vong', 'Công cụ sắp xếp nguyện vọng đại học 2027', wishPage, 'Ghi, xếp thứ tự và tải về tối đa 15 nguyện vọng.', ['wish-planner.js'], ['Sắp xếp nguyện vọng', 'Công cụ', 'phiếu sổ nguyện vọng excel csv thứ tự']],
+  ['/tinh-diem-tot-nghiep', 'Tính điểm xét tốt nghiệp THPT 2027', graduationPage, 'Nhập điểm học bạ và điểm thi để tính điểm xét tốt nghiệp 2027.', ['graduation.js'], ['Tính điểm tốt nghiệp', 'Công cụ', 'điểm xét tốt nghiệp thpt học bạ miễn thi ngoại ngữ']],
   ['/huong-nghiep', 'Chọn ngành theo khối và sở thích', careersPage, 'Bản đồ ngành nghề theo môn con học tốt.', ['study-flight.js'], ['Bản đồ ngành nghề', 'Công cụ', 'hướng nghiệp khối sở thích holland trắc nghiệm']],
-  ['/diem-chuan', 'Điểm chuẩn đại học 2024–2026', scoresPage, 'Cách đọc và so điểm chuẩn đại học.', [], ['Điểm chuẩn đại học', 'Điểm chuẩn', 'điểm trúng tuyển thang điểm']],
+  ['/diem-chuan', 'Điểm chuẩn đại học 2024–2026', scoresPage, 'Tra điểm chuẩn ba năm theo ngành và trường.', ['score-table.js'], ['Điểm chuẩn đại học', 'Điểm chuẩn', 'điểm trúng tuyển thang điểm']],
   ['/tu-van', 'Tư vấn chọn ngành, chọn trường 1-1', consultPage, 'Cùng con tìm ngành hợp, chọn trường và phương thức.', [], ['Tư vấn hướng nghiệp 1-1', 'Tư vấn', 'gói đồng hành cố vấn chỉ dẫn']],
   ['/tu-van/tuyen-sinh', 'Tư vấn thông tin tuyển sinh đại học', admissionConsultPage, 'Thông tin tuyển sinh theo ngành con quan tâm.', [], ['Tư vấn tuyển sinh đại học', 'Tư vấn', 'gói thông tin chỉ dẫn']],
   ['/goi-on-tap', 'Gói ôn thi Galaxy Education theo lớp', packagesPage, 'Chọn gói ôn theo lớp và mục tiêu của con.', [], ['Gói ôn tập', 'Tư vấn', 'khóa học ôn thi galaxy education']],
@@ -450,7 +551,7 @@ const pages = [
   ['/tai-lieu', 'Tài liệu miễn phí cho phụ huynh, học sinh', documentsPage, 'Tài liệu gọn, dùng được ngay.', [], ['Kho tài liệu', 'Tài liệu', 'tải lịch phiếu nguyện vọng kế hoạch ôn']],
   ['/video', 'Video tư vấn tuyển sinh, hướng nghiệp', videosPage, 'Những câu bố mẹ hay hỏi.', [], ['Video tư vấn', 'Tài liệu', videoTopics.flatMap(([, title, items]) => [title, ...items.map(item => item[0])]).join(' ')]],
   ['/gioi-thieu', 'Câu chuyện của cô Khánh Hoà', aboutPage, 'Cô Khánh Hoà, người đồng hành cùng phụ huynh và học sinh.', [], ['Cô Khánh Hoà', 'Giới thiệu', 'chủ kênh người hướng dẫn giảng viên']],
-  ['/cong-dong', 'Nhóm Zalo phụ huynh theo năm sinh', communityPage, 'Nhóm phụ huynh 2K9, 2K10, 2K11, 2K12.', [], ['Cộng đồng phụ huynh', 'Giới thiệu', 'nhóm zalo 2k9 2k10 2k11 2k12']],
+  ['/cong-dong', 'Nhóm Zalo phụ huynh theo năm sinh', communityPage, 'Nhóm phụ huynh 2K9, 2K10, 2K11, 2K12.', [], ['Cộng đồng phụ huynh', 'Giới thiệu', 'nhóm zalo 2k9 2k10 2k11 2k12 lộ trình theo năm sinh']],
   ['/hop-tac', 'Trở thành đại sứ giáo dục online', partnerPage, 'Hợp tác tư vấn chương trình giáo dục online.', [], ['Hợp tác giáo dục', 'Giới thiệu', 'đại sứ cộng tác']],
   ['/lien-he', 'Liên hệ', contactPage, 'Gọi, nhắn Zalo hoặc để lại thông tin.', [], ['Liên hệ', 'Giới thiệu', 'đăng ký tư vấn điện thoại zalo email']],
   ['/bao-mat', 'Chính sách bảo mật', privacyPage, 'Cách website dùng và bảo vệ thông tin của bố mẹ.', [], ['Chính sách bảo mật', 'Giới thiệu', 'dữ liệu cá nhân']]
@@ -459,9 +560,10 @@ const pages = [
 const redirects = { '/diem-tin': '/tin-tuc', '/tuyen-sinh-dai-hoc': '/tuyen-sinh', '/de-an-tuyen-sinh-2027': '/de-an', '/lich-xet-tuyen-2027': '/lich-xet-tuyen', '/khoa-hoc': '/goi-on-tap' }
 
 const outputDirectory = path.join(__dirname, 'dist')
-const assets = ['admissions-study-desk.svg', 'favicon.svg', 'nguoi-huong-dan.webp', 'motion.js', 'style.css', 'ui.js', 'lead-form.js', 'interact.js', 'site-search.js', 'wish-planner.js', 'refraction.js', 'study-flight.js']
+const assets = ['admissions-study-desk.svg', 'favicon.svg', 'nguoi-huong-dan.webp', 'motion.js', 'style.css', 'ui.js', 'lead-form.js', 'interact.js', 'site-search.js', 'wish-planner.js', 'graduation.js', 'score-table.js', 'quiz.js', 'refraction.js', 'study-flight.js']
 fs.mkdirSync(path.join(outputDirectory, 'tep'), { recursive: true })
 fs.cpSync(path.join(__dirname, 'fonts', 'be-vietnam-pro'), path.join(outputDirectory, 'fonts', 'be-vietnam-pro'), { recursive: true })
+fs.cpSync(path.join(__dirname, 'fonts', 'lora'), path.join(outputDirectory, 'fonts', 'lora'), { recursive: true })
 for (const asset of assets) fs.copyFileSync(path.join(__dirname, asset), path.join(outputDirectory, asset))
 
 const csv = rows => '\uFEFF' + rows.map(row => row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n')
@@ -473,7 +575,8 @@ fs.writeFileSync(path.join(outputDirectory, 'tep', 'lich-xet-tuyen-2027.ics'), [
 const staticSearch = [
   ...pages.filter(page => page[5]).map(([href, , , , , [title, category, keywords]]) => ({ href: href + '/', title, category, keywords })),
   { href: '/tuyen-sinh/#to-hop', title: 'Bảng tổ hợp môn', category: 'Thông tin', keywords: combinations.flat().join(' ') },
-  ...news.map((item, index) => ({ href: `/tin-tuc/#tin-${index + 1}`, title: item.title, category: item.label, keywords: item.summary })),
+  ...news.map(item => ({ href: `/tin-tuc/${item.slug}/`, title: item.title, category: item.label, keywords: item.summary })),
+  ...scoreSchools.flatMap(school => school.rows.map(row => ({ href: `/diem-chuan/?q=${encodeURIComponent(row.code)}&truong=${school.code}`, title: row.major, category: `Điểm chuẩn · ${school.name.replace('Trường ', '')} · ${mark(row.thpt[2])}`, keywords: row.code + ' ' + row.combination }))),
   ...careerMap.flatMap(([code, careers]) => careers.map(([title, work]) => ({ href: `/huong-nghiep/#nganh-${code.toLowerCase()}`, title, category: `Ngành nghề · ${code}`, keywords: code + ' ' + work }))),
   ...admissionSearchEntries(admissionDefaults.schools, admissionDefaults.schedule)
 ]

@@ -7,7 +7,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const desktopPointer = matchMedia('(any-hover: hover) and (any-pointer: fine)')
   const compact = matchMedia('(max-width: 1024px), (pointer: coarse)')
-  const palette = ['#327f9e', '#7660a3', '#548877', '#7c91a3']
+  const palette = ['#ffc14d', '#ffb347', '#ffd27a', '#f7a531']
   const pointer = { x: 0, y: 0, active: false }
   let particles = []
   let width = 1
